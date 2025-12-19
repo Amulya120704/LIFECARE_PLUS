@@ -1,0 +1,716 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
+import '../services/gpt_service.dart';
+// Note: offline/local fallback chatbot implemented below to avoid requiring an API key.
+
+class AIChatScreen extends StatefulWidget {
+  const AIChatScreen({super.key});
+
+  @override
+  State<AIChatScreen> createState() => _AIChatScreenState();
+}
+
+/// Comprehensive medical chatbot for patient-friendly health information.
+/// Provides simple, easy-to-understand medical guidance without jargon.
+class LocalChatBot {
+  // Helper to detect if user wants a short answer
+  static bool wantsShortAnswer(String text) {
+    return text.length <= 6 ||
+        ['ok', 'yes', 'no', 'fine', 'thanks', 'okay', 'good'].contains(text);
+  }
+
+  static Future<String> generateResponse(
+    String userInput, {
+    String? lastTopic,
+  }) async {
+    // Simulate thinking
+    await Future.delayed(const Duration(milliseconds: 800));
+
+    final text = userInput.toLowerCase().trim();
+
+    // Detect Follow-Up Messages
+    final followUpKeywords = [
+      'ok',
+      'okay',
+      'then',
+      'what next',
+      'next',
+      'medicine',
+      'treatment',
+      'how long',
+      'is it serious',
+      'what should i do',
+      'can i take'
+    ];
+
+    bool isFollowUp =
+        followUpKeywords.any((k) => text == k || text.contains(k));
+
+    // Reduce over-verbose replies for short answers
+    if (wantsShortAnswer(text)) {
+      return 'Got it 👍 Let me know if you want more details or next steps.';
+    }
+
+    // Emergency detection - highest priority
+    final emergencyKeywords = [
+      'chest pain',
+      'heart attack',
+      'stroke',
+      'difficulty breathing',
+      'shortness of breath',
+      'severe bleeding',
+      'unconscious',
+      'fainting',
+      'severe headache',
+      'cannot breathe',
+      'severe allergic reaction',
+      'poisoning',
+      'overdose',
+      'severe injury',
+      'suicidal'
+    };
+    for (final k in emergencyKeywords) {
+      if (text.contains(k)) {
+        return '🚨 **This could be an emergency!**\n\nPlease call 911 (or your local emergency number) immediately. Do not wait.\n\nThis assistant cannot replace emergency medical care. Get help right away!';
+      }
+    }
+
+    // Smart Follow-Up Logic (ChatGPT-like)
+    if (isFollowUp && lastTopic != null) {
+      return 'Based on your earlier issue with **$lastTopic**, here\'s what you should know next:\n\n'
+          '• If symptoms are improving, continue home care\n'
+          '• If pain lasts more than 2–3 days, see a doctor\n'
+          '• Avoid self-medication beyond basic pain relief\n\n'
+          'Would you like to know **medicines**, **home remedies**, or **warning signs**?';
+    }
+
+    // Common symptoms - simple, patient-friendly explanations
+    final symptoms = {
+      // Head & Brain
+      'fever':
+          'A fever is your body\'s way of fighting an infection. Most fevers are mild and go away on their own.\n\n**What to do:**\n- Drink plenty of water\n- Rest\n- Use fever medicine if uncomfortable (paracetamol or ibuprofen)\n\n**When to see a doctor:**\n- If fever is above 39°C (102°F)\n- Lasts more than 3 days\n- You have difficulty breathing or chest pain',
+      'headache':
+          'Most headaches are harmless and go away on their own.\n\n**Quick relief:**\n- Rest in a quiet, dark room\n- Drink water\n- Apply a cold or warm cloth to your head\n- Take pain medicine\n\n**See a doctor if:**\n- Sudden severe pain (worst of your life)\n- Headache with fever, stiff neck, or confusion\n- Happens regularly without clear cause',
+      'migraine':
+          'Migraines are intense, throbbing headaches often on one side of the head.\n\n**Symptoms:** Pain, nausea, sensitivity to light/sound\n\n**What to do:**\n- Rest in a dark, quiet room\n- Apply cold compress\n- Take pain relief medicine early\n- Avoid triggers (stress, certain foods, lack of sleep)\n- Stay hydrated\n\n**See a doctor if:**\n- Migraines happen often\n- Pain is severe\n- Different from your usual pattern',
+      'dizziness':
+          'Dizziness usually is not serious and goes away quickly.\n\n**What to do immediately:**\n- Sit or lie down right away\n- Avoid sudden movements\n- Stay still until it passes\n\n**Possible causes:** Dehydration, standing up too fast, inner ear issue\n\n**See a doctor if:**\n- Lasts more than a few minutes\n- Happens often\n- With chest pain, difficulty breathing, or weakness',
+      'vertigo':
+          'Vertigo is a spinning sensation that makes you feel unbalanced.\n\n**What to do:**\n- Lie down immediately\n- Keep eyes still (don\'t watch moving objects)\n- Avoid sudden head movements\n- Rest in a quiet, dark room\n\n**See a doctor if:**\n- Spinning lasts more than 1 hour\n- With hearing loss or ringing ears\n- After head injury',
+
+      // Eyes
+      'eye pain':
+          'Eye pain needs attention. It can be minor or serious.\n\n**Common causes:** Dry eyes, infection, strain, scratches\n\n**What to do:**\n- Don\'t rub your eyes\n- Blink slowly several times\n- Use eye drops for dryness\n- Apply cool compress\n- Avoid bright light\n\n**See a doctor urgently if:**\n- After eye injury\n- Vision changes\n- Severe pain\n- Red, swollen eye\n- Pus or discharge',
+      'blurred vision':
+          'Blurred vision can have many causes - some simple, some serious.\n\n**Common causes:** Tiredness, dry eyes, glasses needed, diabetes, high blood pressure\n\n**What to do:**\n- Rest your eyes\n- Take breaks from screens\n- Use eye drops\n\n**See a doctor if:**\n- Sudden vision loss\n- Only in one eye\n- With pain or headache\n- After eye injury',
+
+      // Ear, Nose, Throat
+      'sore throat':
+          'A sore throat is usually caused by a viral infection (like a cold) and gets better in a few days.\n\n**What to do:**\n- Gargle with warm salt water\n- Drink warm liquids\n- Use throat lozenges\n- Rest your voice\n- Take pain relief medicine\n\n**See a doctor if:**\n- Severe pain when swallowing\n- White or yellow spots on your throat\n- Lasts more than 1 week\n- High fever with the sore throat',
+      'runny nose':
+          'A runny or stuffy nose is usually from a cold or allergies.\n\n**What to do:**\n- Use saline nose drops\n- Drink warm fluids\n- Breathe steam (hot shower)\n- Keep head elevated\n- Avoid cold air\n\n**See a doctor if:**\n- Lasts more than 2 weeks\n- Green or bloody mucus\n- High fever\n- Sinus pain',
+      'cough':
+          'A cough is your body clearing your throat. Most coughs get better in 1-3 weeks.\n\n**Common causes:** Cold, flu, allergies, or dry air\n\n**What to do:**\n- Drink warm liquids (tea, soup)\n- Use cough drops or honey\n- Avoid smoke and dust\n- Get rest\n\n**See a doctor if:**\n- Cough lasts more than 3 weeks\n- You cough up blood\n- You have trouble breathing',
+      'ear pain':
+          'Ear pain often means infection or buildup.\n\n**What to do:**\n- Don\'t insert anything in ear\n- Apply warm compress\n- Take pain relief medicine\n- Avoid water in ears\n\n**See a doctor if:**\n- Pain is severe\n- Discharge or bleeding from ear\n- Hearing loss\n- Lasts more than 24 hours\n- With fever',
+
+      // Mouth & Teeth
+      'tooth':
+          'A broken or damaged tooth needs prompt dental care.\n\n**Immediate care:**\n- Rinse your mouth with warm salt water\n- Take pain relief (paracetamol or ibuprofen)\n- Apply cold compress to your cheek (15 min on, 15 min off)\n- Avoid hot/cold foods and drinks\n- Don\'t chew on that side\n- If a piece broke off, keep it in milk\n\n**See a dentist urgently if:**\n- Tooth is broken or cracked\n- Sharp edges cut your mouth\n- Severe pain\n- Swelling of face or jaw\n- Fever with tooth pain',
+      'dental':
+          'A broken or damaged tooth needs prompt dental care.\n\n**Immediate care:**\n- Rinse your mouth with warm salt water\n- Take pain relief (paracetamol or ibuprofen)\n- Apply cold compress to your cheek (15 min on, 15 min off)\n- Avoid hot/cold foods and drinks\n- Don\'t chew on that side\n- If a piece broke off, keep it in milk\n\n**See a dentist urgently if:**\n- Tooth is broken or cracked\n- Sharp edges cut your mouth\n- Severe pain\n- Swelling of face or jaw\n- Fever with tooth pain',
+      'toothache':
+          'A toothache usually means tooth decay or infection.\n\n**What to do:**\n- Rinse with warm salt water\n- Floss to remove food\n- Take pain relief\n- Avoid very hot/cold foods\n- Apply cold compress outside cheek\n\n**See a dentist urgently if:**\n- Severe pain\n- Swelling in face or jaw\n- Fever\n- Pain lasts more than 2 days',
+      'gum bleeding':
+          'Bleeding gums usually mean poor oral hygiene or gum disease.\n\n**What to do:**\n- Brush gently twice daily\n- Floss daily\n- Rinse with warm salt water\n- Don\'t use hard toothbrush\n\n**See a dentist if:**\n- Bleeding continues\n- Swollen or red gums\n- Persistent bad breath\n- Gum pain',
+
+      // Chest & Heart
+      'chest pain':
+          '🚨 **This could be serious!** If severe or with shortness of breath, call 911.\n\n**If mild chest pain:**\n- Sit and rest\n- Take deep breaths\n- Stay calm\n- Don\'t ignore it\n\n**Seek emergency help if:**\n- Pressure or tightness\n- Radiates to arm/jaw/back\n- With shortness of breath\n- With dizziness or nausea\n- Lasts more than 15 minutes',
+      'cough up blood':
+          '🚨 **See a doctor immediately.**\n\nCoughing up blood needs urgent medical attention.\n\n**Possible causes:** Lung infection, bronchitis, pneumonia, other serious conditions\n\n**Do not wait - seek emergency care right away.**',
+      'shortness of breath':
+          '🚨 **If severe, call 911.**\n\nDifficulty breathing needs urgent attention.\n\n**What to do:**\n- Sit upright\n- Take slow, deep breaths\n- Stay calm\n- Get fresh air\n\n**Seek help if:**\n- Severe shortness of breath\n- At rest (not from exercise)\n- With chest pain or dizziness\n- Lips or nails turn blue',
+      'heart palpitations':
+          'Heart palpitations are when you feel your heart racing or skipping.\n\n**What to do:**\n- Stay calm\n- Sit and rest\n- Take slow, deep breaths\n- Avoid caffeine\n\n**See a doctor if:**\n- Happens often\n- With chest pain or dizziness\n- After exertion\n- Lasts more than a few minutes',
+
+      // Abdomen & Digestive
+      'stomach pain':
+          'Belly pain can have many causes, from minor to serious.\n\n**If mild:**\n- Rest\n- Drink water (small sips)\n- Eat bland foods\n- Avoid dairy and fatty foods\n\n**See a doctor if:**\n- Very severe pain\n- With fever over 38.5°C\n- Vomiting or blood in stool\n- Pain lasts more than 24 hours\n- You cannot pass urine',
+      'nausea':
+          'Nausea (feeling sick) has many causes but usually passes quickly.\n\n**What to do:**\n- Sit down and relax\n- Drink small sips of water or ginger ale\n- Eat light foods (crackers, toast, broth)\n- Avoid strong smells\n- Get fresh air\n\n**See a doctor if:**\n- You cannot keep any fluids down\n- It lasts more than a few hours\n- Severe belly pain or vomiting blood',
+      'vomiting':
+          'Vomiting clears your stomach. Usually temporary but uncomfortable.\n\n**What to do:**\n- Rest after vomiting\n- Drink small sips of water (wait 30 min)\n- Eat light foods when ready (crackers, toast, rice)\n- Avoid dairy and fatty foods\n- Use anti-nausea medicine if needed\n\n**See a doctor if:**\n- Vomiting lasts more than 24 hours\n- Cannot keep fluids down\n- Vomit looks like coffee grounds\n- Severe abdominal pain\n- Dehydration signs (dry mouth, dark urine)',
+      'diarrhea':
+          'Diarrhea usually clears up on its own in a few days.\n\n**What to do:**\n- Drink plenty of fluids (water, electrolyte drinks)\n- Eat bland foods (rice, toast, chicken)\n- Avoid dairy, fatty, spicy foods\n- Rest\n- Use oral rehydration salts\n\n**See a doctor if:**\n- Lasts more than 3 days\n- Severe cramping or pain\n- Blood or mucus in stool\n- Signs of dehydration\n- High fever',
+      'constipation':
+          'Constipation means difficulty passing stool. Usually not serious.\n\n**What to do:**\n- Drink more water\n- Eat fiber-rich foods (fruits, vegetables, whole grains)\n- Exercise regularly\n- Use bathroom when you need to\n- Try gentle laxative\n\n**See a doctor if:**\n- No bowel movement for 3+ days\n- Severe pain\n- Bleeding\n- Black or tarry stools',
+      'heartburn':
+          'Heartburn is burning chest pain from acid reflux.\n\n**What to do:**\n- Sit upright\n- Avoid lying down after eating\n- Don\'t eat late at night\n- Limit spicy, fatty, acidic foods\n- Try antacids\n\n**Prevent by:**\n- Eating smaller meals\n- Avoiding triggers\n- Losing weight if overweight\n- Not eating 2-3 hours before bed\n\n**See a doctor if:**\n- Frequent heartburn (more than twice weekly)\n- Severe pain\n- With difficulty swallowing',
+
+      // Urinary System
+      'urinary pain':
+          'Pain with urination usually means infection.\n\n**What to do:**\n- Drink plenty of water\n- Avoid irritants (caffeine, alcohol, spicy foods)\n- Take pain relief\n- Use warm compress\n\n**See a doctor if:**\n- Burning or pain when urinating\n- Cloudy or bloody urine\n- Fever\n- Back or side pain\n- Cannot control urination',
+      'urine pain':
+          'Pain with urination usually means infection.\n\n**What to do:**\n- Drink plenty of water\n- Avoid irritants (caffeine, alcohol, spicy foods)\n- Take pain relief\n- Use warm compress\n\n**See a doctor if:**\n- Burning or pain when urinating\n- Cloudy or bloody urine\n- Fever\n- Back or side pain',
+
+      // Skin
+      'rash':
+          'A rash is a change in skin color or texture. Can be caused by allergies, infections, or irritation.\n\n**What to do:**\n- Identify and avoid trigger\n- Keep skin clean and dry\n- Use mild soap\n- Apply moisturizer\n- Don\'t scratch\n- Try anti-itch cream\n\n**See a doctor if:**\n- Rash spreads rapidly\n- Painful or itchy blisters\n- With fever\n- Warm or draining areas\n- Covering large body area',
+      'itching':
+          'Itching can be from many causes: dry skin, allergies, infections.\n\n**What to do:**\n- Use moisturizer\n- Take short warm showers\n- Avoid harsh soaps\n- Don\'t scratch (can worsen)\n- Wear soft clothing\n- Use anti-itch cream\n\n**See a doctor if:**\n- Itching is severe or persistent\n- With rash or skin changes\n- Preventing sleep\n- Spreading to new areas',
+      'wound':
+          'Proper wound care prevents infection.\n\n**What to do:**\n- Wash hands first\n- Clean wound with soap and water\n- Apply antibiotic ointment\n- Cover with clean bandage\n- Change bandage daily\n- Keep clean and dry\n\n**See a doctor if:**\n- Deep or large wound\n- Cannot stop bleeding\n- Signs of infection (red, swollen, pus, warm)\n- Wound from dirty object\n- Dirty or rusty metal (tetanus risk)',
+      'burn':
+          'Treatment depends on burn severity.\n\n**Minor burns (1st/2nd degree):**\n- Cool immediately (cold water 10-20 min)\n- Remove tight items\n- Apply antibiotic ointment\n- Cover with sterile bandage\n- Take pain relief\n- Keep clean\n\n**Seek emergency help if:**\n- Severe pain or large area\n- Blistering\n- White or charred skin\n- On face, hands, joints, genitals',
+
+      // Muscles & Bones
+      'ankle sprain':
+          'An ankle sprain is a stretched or torn ligament.\n\n**What to do (RICE):**\n- Rest: Stop activity immediately\n- Ice: Cold pack for 15-20 min, every 2-3 hours\n- Compression: Wrap ankle (not too tight)\n- Elevation: Raise foot above heart\n- Take pain relief\n\n**Also:**\n- Use crutches to avoid weight\n- Gentle stretching when improved\n- Gradually return to activity\n\n**See a doctor if:**\n- Cannot bear weight\n- Severe swelling\n- Numbness or tingling\n- No improvement in 2-3 days',
+      'sprain':
+          'A sprain is a stretched or torn ligament.\n\n**What to do (RICE):**\n- Rest the area\n- Ice for 15-20 min, every 2-3 hours\n- Compression wrap\n- Elevation above heart\n- Take pain relief\n\n**When improving:**\n- Gentle stretching\n- Gradual movement\n- Physical therapy if needed\n\n**See a doctor if:**\n- Severe pain or swelling\n- Cannot use the limb\n- Numbness or tingling\n- No improvement in several days',
+      'muscle pain':
+          'Muscle pain (myalgia) is common from overuse or strain.\n\n**What to do:**\n- Rest the muscle\n- Apply heat (warm pad)\n- Gentle stretching\n- Take pain relief\n- Massage if comfortable\n\n**Prevent:**\n- Warm up before exercise\n- Stretch after exercise\n- Don\'t overdo activity\n- Good posture\n- Stay hydrated\n\n**See a doctor if:**\n- Severe pain\n- No improvement after 1 week\n- With weakness or swelling\n- After injury',
+      'joint pain':
+          'Joint pain can be from arthritis, injury, or overuse.\n\n**What to do:**\n- Rest the joint\n- Apply ice or heat\n- Take pain relief\n- Gently move (don\'t force)\n- Use support if needed\n\n**Prevent:**\n- Regular exercise\n- Maintain healthy weight\n- Good posture\n- Proper technique during activity\n- Stretch regularly\n\n**See a doctor if:**\n- Pain lasts more than 2 weeks\n- Swelling or redness\n- Cannot move joint\n- After injury',
+      'back pain':
+          'Back pain is very common. Usually improves with care.\n\n**What to do:**\n- Rest for a day or two\n- Apply heat or cold\n- Take pain relief\n- Gentle stretching\n- Avoid heavy lifting\n- Use good posture\n- Sleep on firm surface\n\n**Prevent:**\n- Proper lifting technique\n- Good posture\n- Regular exercise\n- Strong core muscles\n- Healthy weight\n\n**See a doctor if:**\n- Severe pain\n- Pain radiates to legs\n- Numbness or tingling\n- Loss of bladder/bowel control\n- No improvement after 2 weeks',
+      'neck pain':
+          'Neck pain usually comes from tension, strain, or poor posture.\n\n**What to do:**\n- Rest your neck\n- Apply heat\n- Gentle stretching\n- Take pain relief\n- Correct posture\n- Avoid looking down at phone\n- Sleep with good pillow\n\n**See a doctor if:**\n- Severe pain\n- After injury\n- With weakness or numbness in arms\n- No improvement after 1 week',
+
+      // General
+      'fatigue':
+          'Tiredness is common and usually temporary.\n\n**Possible causes:** Not enough sleep, stress, poor diet, illness\n\n**What to do:**\n- Get 7-9 hours of sleep\n- Eat healthy foods\n- Exercise regularly\n- Manage stress\n- Stay hydrated\n\n**See a doctor if:**\n- Extreme tiredness that doesn\'t improve\n- With fever, pain, or weight loss\n- Lasting several weeks',
+      'cold':
+          'A cold is a viral infection. You\'ll feel better in 7-10 days.\n\n**What to do:**\n- Rest and sleep\n- Drink water and warm fluids\n- Use saline nose drops\n- Take vitamin C\n- Gargle salt water for sore throat\n\n**Avoid:** Antibiotics (they don\'t work on viruses)\n\n**See a doctor if:**\n- Fever above 39°C\n- Difficulty breathing\n- Cough with colored mucus lasting 2+ weeks',
+      'flu':
+          'The flu is more serious than a cold. You may feel very ill for 3-7 days.\n\n**What to do:**\n- Rest in bed\n- Drink fluids\n- Take pain/fever medicine\n- Stay home (don\'t spread it)\n- Eat when you can\n\n**See a doctor if:**\n- Difficulty breathing\n- Chest pain\n- Confusion\n- Not improving after 7 days',
+      'allergies':
+          'Allergies cause your body to react to harmless substances.\n\n**Common symptoms:** Sneezing, itching, watery eyes, runny nose, rash\n\n**What to do:**\n- Avoid triggers\n- Take antihistamine\n- Use saline rinse\n- Keep home clean\n- Shower to remove allergens\n- Change clothes after being outside\n\n**See a doctor if:**\n- Severe reactions\n- Difficulty breathing\n- Swelling of face/throat\n- New or worsening allergies',
+      'inflammation':
+          'Inflammation is your body\'s response to injury or infection.\n\n**What to do:**\n- Rest the area\n- Apply ice (first 48 hours)\n- Compression\n- Elevation\n- Take pain/anti-inflammatory medicine\n\n**Prevent:**\n- Proper techniques during activity\n- Warm up before exercise\n- Don\'t overdo activity\n\n**See a doctor if:**\n- Severe swelling\n- Spreading redness\n- Warm to touch\n- No improvement after several days'
+    };
+
+    for (final entry in symptoms.entries) {
+      if (text.contains(entry.key)) {
+        // Track topic for follow-up context
+        // Note: lastTopic will be set in _sendMessage when this is called
+        return entry.value;
+      }
+    }
+
+    // Check for compound keywords
+    if (text.contains('broken tooth') || text.contains('broken teeth')) {
+      return symptoms['tooth']!;
+    }
+    if (text.contains('toothache')) {
+      return symptoms['tooth']!;
+    }
+
+    // Medications and treatments
+    final medications = {
+      'paracetamol':
+          'Paracetamol (Acetaminophen/Tylenol) reduces fever and pain.\n\n**Typical dose:** 500-1000 mg every 4-6 hours (max 3000-4000 mg/day)\n**For children:** Follow weight-based dosing\n**Caution:** Don\'t exceed daily limit; can damage liver in high doses',
+      'ibuprofen':
+          'Ibuprofen (Advil, Motrin) reduces fever, pain, and swelling.\n\n**Typical dose:** 200-400 mg every 4-6 hours\n**Take with food** to avoid stomach upset\n**Caution:** Not for people with stomach ulcers or heart disease',
+      'antibiotic':
+          'Antibiotics fight bacterial infections.\n\n⚠️ **Important:** Only work on bacteria, NOT viruses (colds, flu)\n\n**Always:**\n- Take exactly as prescribed\n- Complete the full course\n- Don\'t share or save leftover medicine\n- Tell doctor about allergies',
+      'aspirin':
+          'Aspirin reduces pain and fever. Helps prevent blood clots.\n\n**Do NOT give to children** (risk of serious illness)\n**Take with food** to prevent stomach problems\n**Talk to doctor** before using if you take blood thinners'
+    };
+
+    for (final entry in medications.entries) {
+      if (text.contains(entry.key)) return entry.value;
+    }
+
+    // Wellness and prevention
+    if (text.contains('sleep') ||
+        text.contains('insomnia') ||
+        text.contains('sleepy')) {
+      return 'Good sleep is important for your health!\n\n**Sleep tips:**\n- Go to bed at the same time each night\n- Keep your bedroom cool and dark\n- Avoid screens 1 hour before bed\n- No caffeine after 2 PM\n- Exercise regularly (but not before bed)\n- Avoid large meals late at night\n\n**If you cannot sleep:** Talk to a doctor if it lasts weeks';
+    }
+
+    if (text.contains('stress') ||
+        text.contains('anxiety') ||
+        text.contains('worried')) {
+      return 'Stress and worry are normal. Here\'s how to manage:\n\n**Quick relief:**\n- Take deep breaths (in for 4, hold for 4, out for 4)\n- Go for a walk\n- Listen to calm music\n- Spend time with loved ones\n- Do something you enjoy\n\n**Daily habits:**\n- Regular exercise\n- Healthy eating\n- Good sleep\n- Limit caffeine and alcohol\n\n**When to get help:** Talk to a doctor if anxiety interferes with daily life';
+    }
+
+    if (text.contains('exercise') ||
+        text.contains('workout') ||
+        text.contains('physical activity')) {
+      return 'Exercise is good for your body and mind!\n\n**Recommended:** At least 150 minutes of moderate activity per week (30 min, 5 days)\n\n**Examples:**\n- Brisk walking\n- Dancing\n- Swimming\n- Cycling\n- Sports\n\n**Safety tips:**\n- Start slowly if new to exercise\n- Warm up for 5 minutes\n- Cool down after\n- Stay hydrated\n- Stop if you have pain or dizziness';
+    }
+
+    if (text.contains('diet') ||
+        text.contains('nutrition') ||
+        text.contains('healthy eating')) {
+      return 'Good nutrition helps you stay healthy!\n\n**Eat more:**\n- Fruits and vegetables (aim for color!)\n- Whole grains\n- Lean proteins (chicken, fish, beans)\n- Low-fat dairy\n\n**Limit:**\n- Sugar and sweets\n- Processed foods\n- Salt\n- Alcohol\n\n**Drink:** 6-8 glasses of water daily\n\nTalk to a doctor or nutritionist for a personalized plan.';
+    }
+
+    if (text.contains('vaccine') || text.contains('vaccination')) {
+      return 'Vaccines protect you from serious diseases.\n\n**Common vaccines:**\n- Flu shot (yearly)\n- COVID-19\n- Tetanus\n- Measles, mumps, rubella\n\n**Safe?** Vaccines are tested for safety. Side effects are usually mild (arm soreness, low fever).\n\n**Talk to your doctor about:**\n- Which vaccines you need\n- Your health conditions\n- Best timing\n\nVaccines save lives!';
+    }
+
+    // Patient Health Advice & Tips
+    if (text.contains('advice') ||
+        text.contains('tips') ||
+        text.contains('tips for')) {
+      return '**General Health Advice for Better Living:**\n\n**Daily Habits:**\n- Drink 8-10 glasses of water daily\n- Get 7-9 hours of sleep\n- Take 20-30 min walk daily\n- Eat at least 5 portions of fruits/vegetables\n- Limit screen time before bed\n\n**Mental Health:**\n- Practice meditation or deep breathing\n- Spend time with family and friends\n- Do activities you enjoy\n- Manage stress through exercise\n- Don\'t hesitate to seek support\n\n**Preventive Care:**\n- Get regular checkups\n- Monitor blood pressure and weight\n- Keep vaccinations current\n- Practice good hygiene\n- Wash hands regularly';
+    }
+
+    if (text.contains('healthy lifestyle') ||
+        text.contains('stay healthy') ||
+        text.contains('how to stay healthy')) {
+      return '**Tips for a Healthy Lifestyle:**\n\n**Nutrition:**\n- Eat a balanced diet with all food groups\n- Eat slowly and chew well\n- Avoid skipping meals\n- Limit junk food and sugar\n- Include fiber-rich foods\n- Drink water instead of sugary drinks\n\n**Activity:**\n- Exercise 30 min daily\n- Include strength training 2x weekly\n- Stay active throughout the day\n- Avoid sitting for long periods\n\n**Sleep & Rest:**\n- Sleep same time daily\n- Create dark, cool bedroom\n- Avoid caffeine after 2 PM\n- Limit screens before bed\n- Relax before sleeping\n\n**Mental Health:**\n- Practice gratitude\n- Manage stress\n- Spend time outdoors\n- Maintain relationships\n- Pursue hobbies';
+    }
+
+    if (text.contains('weight') ||
+        text.contains('lose weight') ||
+        text.contains('weight loss')) {
+      return '**Healthy Weight Management:**\n\n**Safe Weight Loss:**\n- Lose 0.5-1 kg per week (safe pace)\n- Don\'t skip meals\n- Eat smaller portions\n- Eat slowly and mindfully\n\n**What to do:**\n- Eat whole foods\n- Include protein at each meal\n- Lots of vegetables\n- Choose water over sugary drinks\n- Exercise 30+ min daily\n- Keep a food diary\n- Get enough sleep\n\n**Avoid:**\n- Crash diets\n- Extreme calorie restriction\n- Skipping meals\n- Late-night eating\n- Processed foods\n\n**Talk to a doctor for:**\n- Personalized plan\n- Medical conditions affecting weight\n- Safe supplements';
+    }
+
+    if (text.contains('blood pressure') ||
+        text.contains('hypertension') ||
+        text.contains('high blood pressure')) {
+      return '**Managing Blood Pressure:**\n\n**Normal ranges:**\n- Normal: Less than 120/80\n- Elevated: 120-129 and less than 80\n- High: 130/80 or higher\n\n**How to lower it:**\n- Reduce salt intake\n- Exercise regularly (30 min daily)\n- Lose weight if overweight\n- Limit alcohol\n- Manage stress\n- Eat potassium-rich foods (banana, spinach)\n- Avoid caffeine excess\n- Sleep well (7-9 hours)\n\n**Monitor:**\n- Check regularly at home\n- Keep a log\n- Share with doctor\n\n**See a doctor if:**\n- Reading above 130/80 consistently\n- Headaches with high BP\n- Chest pain\n- Shortness of breath';
+    }
+
+    if (text.contains('diabetes') || text.contains('blood sugar')) {
+      return '**Managing Blood Sugar & Diabetes:**\n\n**Prevention:**\n- Maintain healthy weight\n- Exercise regularly\n- Eat whole grains\n- Limit sugar and sweets\n- Drink water not soda\n- Get screened if at risk\n\n**If diagnosed:**\n- Take medications as prescribed\n- Monitor blood sugar regularly\n- Follow meal plan\n- Exercise daily\n- Keep stress low\n- Get regular checkups\n\n**Foods to eat:**\n- Whole grains\n- Lean proteins\n- Non-starchy vegetables\n- Low-fat dairy\n- Healthy fats\n\n**Avoid:**\n- Sugary drinks\n- Processed foods\n- White bread/rice\n- Too much fruit juice\n- Fried foods\n\n**Signs to watch:**\n- Excessive thirst\n- Frequent urination\n- Fatigue\n- Blurred vision';
+    }
+
+    if (text.contains('cholesterol') || text.contains('heart health')) {
+      return '**Heart Health & Cholesterol:**\n\n**Keep heart healthy:**\n- Exercise 30+ min daily\n- Don\'t smoke (very important)\n- Maintain healthy weight\n- Manage stress\n- Get good sleep\n- Limit alcohol\n\n**Heart-friendly foods:**\n- Fatty fish (salmon, sardines)\n- Nuts and seeds\n- Whole grains\n- Fruits and vegetables\n- Olive oil\n- Beans and legumes\n\n**Avoid:**\n- Trans fats\n- Too much saturated fat\n- Processed foods\n- High-salt foods\n- Sugary drinks\n\n**Know your numbers:**\n- Total cholesterol\n- LDL (bad) cholesterol\n- HDL (good) cholesterol\n- Triglycerides\n\n**Get checked:**\n- Every 4-6 years (age 20+)\n- More often if high risk';
+    }
+
+    if (text.contains('immune') ||
+        text.contains('boost immune') ||
+        text.contains('immunity')) {
+      return '**Strengthen Your Immune System:**\n\n**Eat immune-boosting foods:**\n- Citrus fruits (vitamin C)\n- Berries\n- Dark leafy greens\n- Garlic and ginger\n- Yogurt (probiotics)\n- Almonds (vitamin E)\n- Turmeric\n- Ginger\n\n**Daily habits:**\n- Sleep 7-9 hours\n- Exercise 30+ min daily\n- Manage stress\n- Stay hydrated\n- Wash hands frequently\n- Avoid smoking\n- Limit alcohol\n\n**Supplements:**\n- Vitamin C\n- Vitamin D\n- Zinc\n- Probiotics\n(Consult doctor before starting)\n\n**Avoid:**\n- Stress\n- Lack of sleep\n- Poor diet\n- Smoking\n- Too much alcohol\n- Sedentary lifestyle';
+    }
+
+    if (text.contains('child health') ||
+        text.contains('baby') ||
+        text.contains('infant')) {
+      return '**Child & Baby Health Tips:**\n\n**Newborn (0-3 months):**\n- Breastfeed or formula feed\n- Sleep on back\n- Keep warm\n- Regular checkups\n- Monitor diaper output\n\n**Infant (3-12 months):**\n- Continue feeding\n- Introduce solid foods at 6 months\n- Follow vaccination schedule\n- Safe sleep practices\n- Tummy time for development\n\n**Toddler (1-3 years):**\n- Balanced nutrition\n- Regular activity/play\n- Establish sleep routine\n- Keep vaccinations current\n- Dental care starts\n\n**Prevention:**\n- Keep clean\n- Age-appropriate toys\n- Safe environment\n- Regular checkups\n- Good hygiene\n- Vaccination schedule\n\n**See doctor if:**\n- Fever\n- Persistent crying\n- Not eating\n- Rash\n- Any concerns';
+    }
+
+    if (text.contains('elderly') ||
+        text.contains('senior') ||
+        text.contains('aging')) {
+      return '**Health Tips for Seniors & Aging:**\n\n**Stay Active:**\n- 150 min moderate exercise weekly\n- Balance exercises to prevent falls\n- Strength training 2x weekly\n- Flexibility exercises\n- Stay mentally active\n\n**Nutrition:**\n- Eat balanced meals\n- Include protein\n- Adequate calcium for bones\n- Vitamin D\n- Stay hydrated\n- Don\'t skip meals\n\n**Health Management:**\n- Regular checkups\n- Monitor chronic conditions\n- Take medications as prescribed\n- Keep vaccinations current\n- Regular eye/ear checks\n- Dental care\n\n**Mental Health:**\n- Stay socially connected\n- Pursue hobbies\n- Manage stress\n- Sleep well\n- Seek support if depressed\n\n**Safety:**\n- Prevent falls\n- Proper lighting\n- Remove hazards\n- Use assistive devices\n- Regular vision checks';
+    }
+
+    if (text.contains('pregnancy') ||
+        text.contains('pregnant') ||
+        text.contains('prenatal')) {
+      return '**Pregnancy & Prenatal Health:**\n\n**First trimester:**\n- Start prenatal vitamins (folic acid)\n- Schedule first checkup\n- Healthy diet\n- Rest and sleep\n- Avoid smoking/alcohol\n- Stay hydrated\n\n**Throughout pregnancy:**\n- Regular prenatal visits\n- Balanced nutrition\n- Gentle exercise (approved by doctor)\n- Adequate sleep\n- Manage stress\n- Take prescribed vitamins\n\n**Foods to eat:**\n- Protein\n- Whole grains\n- Fruits and vegetables\n- Dairy for calcium\n- Iron-rich foods\n\n**Avoid:**\n- Smoking\n- Alcohol\n- Raw/undercooked meat\n- High-mercury fish\n- Unpasteurized dairy\n- Excess caffeine\n\n**Warning signs:**\n- Severe pain\n- Bleeding\n- Dizziness\n- Vision changes\n- Swelling\n\nContact doctor immediately if concerned.';
+    }
+
+    if (text.contains('fitness') ||
+        text.contains('workout routine') ||
+        text.contains('training')) {
+      return '**Fitness & Exercise Guide:**\n\n**Types of exercise:**\n- Cardio: Running, cycling, swimming (30 min, 5 days)\n- Strength: Weights, resistance (2-3x weekly)\n- Flexibility: Yoga, stretching (daily)\n- Balance: Walking backward, standing on one leg\n\n**Getting started:**\n- Start slow and build gradually\n- Warm up 5-10 minutes\n- Cool down after\n- Rest days are important\n- Stay hydrated\n- Proper footwear\n\n**Safety tips:**\n- Check with doctor if new to exercise\n- Don\'t push through pain\n- Proper form is important\n- Gradually increase intensity\n- Listen to your body\n\n**Best times:**\n- Morning for energy\n- Afternoon/early evening\n- Not right after meals\n- Not before bed\n\n**Motivation:**\n- Set realistic goals\n- Track progress\n- Exercise with friend\n- Try different activities\n- Celebrate small wins';
+    }
+
+    if (text.contains('nutrition') ||
+        text.contains('diet plan') ||
+        text.contains('healthy eating')) {
+      return '**Complete Nutrition Guide:**\n\n**Food groups to include:**\n- Fruits (2-3 servings daily)\n- Vegetables (3-4 servings daily)\n- Whole grains (6 servings daily)\n- Protein (2-3 servings daily)\n- Dairy or alternatives (2-3 servings daily)\n- Healthy fats (small amounts)\n\n**Sample daily meal:**\n- Breakfast: Oatmeal with fruit\n- Snack: Apple with nuts\n- Lunch: Grilled chicken, brown rice, vegetables\n- Snack: Yogurt\n- Dinner: Fish, sweet potato, salad\n\n**Portion control:**\n- Use smaller plates\n- Eat slowly\n- Read labels\n- Don\'t eat from bag\n- Stop when full\n\n**Hydration:**\n- 8-10 glasses daily\n- Water is best\n- Limit sugary drinks\n- Tea and coffee okay (moderate)\n\n**Meal planning tips:**\n- Plan weekly meals\n- Make shopping list\n- Cook at home\n- Prep healthy snacks\n- Avoid processed foods';
+    }
+
+    // Dental Procedures & Treatments
+    if (text.contains('root canal') || text.contains('root canal treatment')) {
+      return '**Root Canal Treatment (Endodontic Therapy):**\n\n**What it is:**\nA procedure to remove infected or damaged tooth pulp (nerve).\n\n**When needed:**\n- Severe tooth pain\n- Infection inside tooth\n- Trauma to tooth\n- Deep cavity\n- Tooth discoloration\n\n**Procedure:**\n- Numbing with local anesthetic\n- Access hole made\n- Pulp removed\n- Root canals cleaned\n- Filling material placed\n- Temporary or permanent crown\n\n**After treatment:**\n- Mild discomfort for few days\n- Take pain relief if needed\n- Avoid chewing on that side\n- Don\'t eat hard foods\n- Keep clean and dry\n\n**Is it safe?** Yes, very safe. Prevents tooth loss and infection.\n\n**Success rate:** 85-90%\n\n**Cost:** Check with your dentist\n\n**When to see dentist:** If experiencing severe tooth pain or symptoms listed above';
+    }
+
+    if (text.contains('pop') &&
+        (text.contains('leg') ||
+            text.contains('joint') ||
+            text.contains('neck'))) {
+      return '**Popping Sounds in Joints (Crepitus):**\n\n**What causes it:**\n- Gas bubbles in joint fluid\n- Cartilage irregularities\n- Ligament snapping\n- Normal bone movement\n\n**If painless:**\n- Usually nothing to worry about\n- Very common\n- No treatment needed\n\n**If with pain:**\n- May indicate injury\n- Cartilage damage\n- Arthritis\n- Meniscus tear\n\n**What to do:**\n- Rest the joint\n- Apply ice\n- Avoid repetitive motion\n- Gentle stretching\n- Take pain relief\n\n**See a doctor if:**\n- Pain with popping\n- Swelling or redness\n- Cannot move joint\n- Popping started after injury\n- Getting worse over time\n\n**Prevention:**\n- Regular stretching\n- Stay active\n- Maintain healthy weight\n- Proper form during exercise';
+    }
+
+    if (text.contains('leg pain') || text.contains('leg ache')) {
+      return '**Leg Pain - Causes & Treatment:**\n\n**Common causes:**\n- Muscle strain or cramp\n- Poor circulation\n- Nerve issues\n- Arthritis\n- Overuse/overexertion\n\n**What to do:**\n- Rest the leg\n- Apply ice for first 48 hours\n- Then heat if needed\n- Gentle stretching\n- Take pain relief\n- Elevate leg\n- Compression wrap if swollen\n\n**Muscle cramps:**\n- Stretch the muscle\n- Massage gently\n- Heat pad\n- Stay hydrated\n- Eat banana (potassium)\n\n**See a doctor if:**\n- Severe pain\n- Swelling or redness\n- Warmth or drainage\n- Pain after injury\n- Cannot bear weight\n- Numbness or tingling\n- Pain lasts more than 1 week';
+    }
+
+    if (text.contains('crown') || text.contains('dental crown')) {
+      return '**Dental Crown - What You Need to Know:**\n\n**What is a crown:**\nA tooth-shaped cap covering damaged tooth.\n\n**When needed:**\n- After root canal\n- Large cavity\n- Broken tooth\n- Weak tooth\n- Cosmetic improvement\n- Support for bridge\n\n**Types:**\n- Porcelain (looks natural)\n- Metal (very strong)\n- Porcelain-fused-metal\n- Zirconia\n\n**Procedure:**\n- Tooth prepared/shaped\n- Impression taken\n- Temporary crown placed\n- Permanent crown made\n- Fitted and cemented\n\n**Cost:** \\\$500-\\\$3000+ depending on type\n\n**Duration:** 2 weeks to 1 month\n\n**Care:**\n- Brush and floss normally\n- Avoid hard foods\n- Don\'t chew on crown\n- Regular dental checkups\n- Good oral hygiene\n\n**Lifespan:** 5-15 years with proper care';
+    }
+
+    if (text.contains('extraction') || text.contains('tooth extraction')) {
+      return '**Tooth Extraction - Information & Care:**\n\n**When needed:**\n- Severe decay\n- Advanced gum disease\n- Trauma/broken tooth\n- Overcrowding (braces)\n- Impacted wisdom teeth\n- Failed root canal\n\n**Before extraction:**\n- Tell dentist about medications\n- Tell about medical conditions\n- Avoid smoking 24 hours before\n- Arrange transportation\n- Eat light meal\n\n**Procedure:**\n- Local anesthetic given\n- Tooth loosened\n- Removed carefully\n- Gauze placed\n- Bleeding controlled\n\n**After care (important):**\n- Keep gauze in place 30-45 min\n- Bite firmly on gauze\n- Apply ice pack (first 24 hours)\n- Elevate head\n- Rest for several days\n- Avoid smoking/drinking\n- Soft diet for 1 week\n- No rinsing/spitting first 24 hours\n- Take prescribed antibiotics\n\n**Pain management:**\n- Pain relief medicine\n- Ice packs\n- Rest\n\n**Call dentist if:**\n- Excessive bleeding\n- Severe pain\n- Fever\n- Swelling worsens after 3 days';
+    }
+
+    if (text.contains('filling') || text.contains('dental filling')) {
+      return '**Dental Filling - Complete Guide:**\n\n**What is a filling:**\nMaterial used to repair cavity or damage.\n\n**When needed:**\n- Tooth decay/cavity\n- Broken tooth\n- Worn tooth\n- Crack in tooth\n\n**Types:**\n- Amalgam (silver, durable, cheaper)\n- Composite (tooth-colored, aesthetic)\n- Glass ionomer (fluoride-releasing)\n- Gold (most durable)\n\n**Procedure:**\n- Local anesthetic\n- Decay/damage removed\n- Area cleaned\n- Filling material placed\n- Shaped and polished\n\n**Cost:** \\\$100-\\\$300+ per filling\n\n**Duration:** 1 visit usually\n\n**After care:**\n- Avoid hot/cold for few hours\n- Soft diet for 24 hours\n- Normal brushing after 24 hours\n- Avoid chewing on filling area\n- Good oral hygiene\n\n**Lifespan:**\n- Amalgam: 12-15 years\n- Composite: 5-10 years\n\n**Signs filling needs replacing:**\n- Cracked or chipped\n- Leaking\n- Discoloration\n- New decay around edge';
+    }
+
+    // Hair Loss Treatment
+    if (text.contains('hair loss') ||
+        text.contains('hair fall') ||
+        text.contains('bald')) {
+      return '**Hair Loss - Causes & Solutions:**\n\n**Common causes:**\n- Genetics\n- Hormonal changes\n- Stress\n- Poor nutrition\n- Medical conditions (thyroid, anemia)\n- Medications\n- Harsh hair care\n\n**What to do:**\n- Eat protein-rich foods\n- Take biotin and iron supplements\n- Manage stress\n- Use gentle hair care\n- Scalp massage\n- Reduce heat styling\n- Avoid tight hairstyles\n\n**Treatments:**\n- Minoxidil (topical)\n- Finasteride (oral, men)\n- Hair growth supplements\n- Scalp treatments\n- Hair transplant (severe cases)\n\n**Prevention:**\n- Balanced diet\n- Regular exercise\n- Adequate sleep\n- Manage stress\n- Good hair hygiene\n- Avoid smoking\n\n**See a doctor if:**\n- Sudden hair loss\n- Large bald patches\n- Hair loss after medications\n- Scalp pain or itching';
+    }
+
+    // Hair Growth Enhancement
+    if (text.contains('hair growth') ||
+        text.contains('grow hair') ||
+        text.contains('thicker hair') ||
+        text.contains('hair health')) {
+      return '**How to Increase & Improve Hair Growth:**\n\n**Nutritional Support:**\n- Protein (chicken, fish, eggs, beans)\n- Biotin (eggs, nuts, seeds)\n- Iron (red meat, spinach, lentils)\n- Vitamin C (citrus, berries)\n- Zinc (oysters, beef, pumpkin seeds)\n- Omega-3 (fish, walnuts, flaxseed)\n- B vitamins (whole grains, leafy greens)\n\n**Supplements to consider:**\n- Biotin (2.5 mg daily)\n- Iron supplements (if deficient)\n- Vitamin D\n- Zinc\n- Hair vitamins (containing above nutrients)\n\n**Hair care practices:**\n- Wash 2-3 times weekly (not daily)\n- Use gentle shampoo\n- Condition ends, not roots\n- Avoid tight hairstyles\n- Don\'t brush when wet\n- Use wide-tooth comb\n- Limit heat styling\n- Use heat protectant spray\n- Air dry when possible\n- Deep condition weekly\n- Trim every 8 weeks\n\n**Lifestyle habits:**\n- Sleep 7-9 hours nightly\n- Manage stress (yoga, meditation)\n- Regular exercise\n- Stay hydrated (8+ glasses water)\n- Avoid smoking\n- Limit alcohol\n\n**Scalp health:**\n- Massage scalp daily (5 min)\n- Scalp exfoliation weekly\n- Keep scalp clean\n- Use scalp oils (coconut, argan)\n- Avoid harsh chemicals\n\n**Medical treatments:**\n- Minoxidil (Rogaine) - topical\n- Finasteride (Propecia) - oral (men)\n- PRP therapy\n- Laser therapy\n\n**Timeline:** Hair growth takes 3-6 months to see results\n\n**See a doctor if:**\n- Sudden hair loss\n- No improvement after 3 months\n- Scalp problems\n- Suspect nutritional deficiency';
+    }
+
+    // Smart question handler - provide relevant medical response
+    // Check if question contains medical-related keywords
+    if (text.contains('help') ||
+        text.contains('problem') ||
+        text.contains('issue') ||
+        text.contains('concern') ||
+        text.contains('what') ||
+        text.contains('how') ||
+        text.contains('why') ||
+        text.contains('should') ||
+        text.contains('can') ||
+        text.contains('ok') ||
+        text.contains('normal') ||
+        text.contains('sick') ||
+        text.contains('bad') ||
+        text.contains('good') ||
+        text.contains('safe')) {
+      // Analyze question for health-related content
+      if (text.contains('body') ||
+          text.contains('health') ||
+          text.contains('medical') ||
+          text.contains('symptom') ||
+          text.contains('disease') ||
+          text.contains('pain') ||
+          text.contains('treatment') ||
+          text.contains('medicine') ||
+          text.contains('doctor') ||
+          text.contains('hospital') ||
+          text.contains('sick') ||
+          text.contains('ill')) {
+        // Generate contextual response based on question pattern
+        if (text.contains('safe') ||
+            text.contains('ok') ||
+            text.contains('safe')) {
+          return '**Safety & Health Guidance:**\n\n**General rule:** If you\'re uncertain about any health treatment or procedure, it\'s always best to consult with your doctor.\n\n**Factors to consider:**\n- Your medical history\n- Current medications\n- Allergies\n- Overall health condition\n- Age and weight\n- Any pregnancy or nursing\n\n**Questions to ask your doctor:**\n- Is this treatment right for me?\n- What are the risks?\n- Are there alternatives?\n- What should I expect?\n- When will I see results?\n- Are there side effects?\n\n**Red flags:**\n- If something feels wrong\n- Unusual symptoms\n- Severe reactions\n- Persistent problems\n\nTrust your instincts and consult a healthcare professional for personalized advice.';
+        }
+
+        if (text.contains('normal') || text.contains('regular')) {
+          return '**Is This Normal?**\n\nEveryone\'s body is different. What\'s normal varies from person to person.\n\n**Generally normal:**\n- Minor aches and pains\n- Occasional tiredness\n- Seasonal allergies\n- Occasional headaches\n- Stress-related symptoms\n\n**Worth checking with doctor:**\n- Sudden changes in body\n- Persistent symptoms\n- Recurring issues\n- Symptoms affecting daily life\n- New or unexplained symptoms\n\n**You know your body best:**\n- If something feels different or wrong\n- If it\'s bothering you significantly\n- If it lasts longer than expected\n- Get it checked by a doctor\n\n**Don\'t ignore:**\n- Severe pain\n- Sudden onset symptoms\n- Changes in vision/hearing\n- Unusual bleeding\n- Difficulty breathing\n\nWhen in doubt, see a healthcare professional.';
+        }
+
+        if (text.contains('prevent') || text.contains('prevention')) {
+          return '**Disease Prevention & Wellness Tips:**\n\n**Basic Prevention:**\n- Wash hands frequently (20 seconds)\n- Cover mouth when coughing/sneezing\n- Get vaccinated\n- Maintain healthy distance from sick people\n- Stay home when ill\n\n**Lifestyle Prevention:**\n- Exercise 30+ minutes daily\n- Eat healthy balanced diet\n- Get 7-9 hours sleep\n- Manage stress\n- Avoid smoking\n- Limit alcohol\n- Stay hydrated\n\n**Medical Prevention:**\n- Regular checkups\n- Screening tests (based on age/risk)\n- Keep vaccinations current\n- Blood pressure monitoring\n- Cholesterol checks\n- Cancer screenings\n\n**Mental Health Prevention:**\n- Social connections\n- Hobbies and interests\n- Regular exercise\n- Meditation/relaxation\n- Professional help if needed\n\n**Environmental:**\n- Clean home regularly\n- Good ventilation\n- Food safety\n- Safe water\n\nPrevention is better than cure!';
+        }
+
+        if (text.contains('emergency') ||
+            text.contains('urgent') ||
+            text.contains('severe')) {
+          return '🚨 **When to Seek Emergency Care:**\n\n**Call 911 immediately if:**\n- Chest pain or pressure\n- Difficulty breathing\n- Severe bleeding\n- Loss of consciousness\n- Severe allergic reaction\n- Poisoning or overdose\n- Severe injury\n- Severe headache with stiff neck\n- Sudden vision/speech changes\n- Choking\n- Severe burns\n- Possible stroke (drooping, weakness, slurred speech)\n\n**Go to ER if:**\n- Severe pain anywhere\n- Uncontrolled vomiting\n- Signs of infection (high fever, spreading redness)\n- Suspected broken bone\n- Deep wound needing stitches\n- Chemical exposure\n- Can\'t control bleeding\n\n**See urgent care if:**\n- Minor cuts needing stitches\n- High fever (not severe)\n- Moderate pain\n- Possible broken finger/toe\n- Minor sprains\n\n**Don\'t wait - get help immediately if uncertain.**';
+        }
+
+        if (text.contains('children') ||
+            text.contains('child') ||
+            text.contains('baby') ||
+            text.contains('kid') ||
+            text.contains('infant') ||
+            text.contains('toddler')) {
+          return '**Child Health & Parenting Guide:**\n\n**Newborn (0-3 months):**\n- Feed every 2-3 hours\n- Sleep 16-18 hours daily\n- Back sleeping position\n- Monthly checkups\n\n**Infant (3-12 months):**\n- Introduce solid foods at 6 months\n- Follow vaccination schedule\n- Sleep 12-16 hours daily\n- Developmental milestones to track\n\n**Toddler (1-3 years):**\n- 3 main meals + snacks\n- 11-14 hours sleep\n- Dental care starts\n- Potty training readiness\n\n**Common issues:**\n- Fever management\n- Teething\n- Diaper rash\n- Colic\n- Sleep problems\n\n**When to call doctor:**\n- High fever (over 38.5°C)\n- Unusual crying\n- Feeding problems\n- Rash\n- Diarrhea/vomiting lasting hours\n- Difficulty breathing\n\n**Prevention:**\n- Keep updated on vaccines\n- Safe sleep practices\n- Clean environment\n- Regular checkups\n\nParenting is challenging - seek support when needed!';
+        }
+
+        // Generic health question handler
+        return '**Your Health Question:**\n\nI understand you\'re asking about a health concern. Here\'s general guidance:\n\n**First steps:**\n1. Identify main symptoms\n2. How long have you had it?\n3. Is it getting better or worse?\n4. Does it affect daily activities?\n\n**What to do:**\n- Rest and hydrate\n- Monitor your condition\n- Take over-the-counter medicine if appropriate\n- Avoid self-diagnosis\n- Track when symptoms occur\n\n**See a doctor if:**\n- Symptoms persist beyond 1-2 weeks\n- Pain is severe\n- Symptoms are getting worse\n- You\'re very concerned\n- It affects your daily life\n- You have other medical conditions\n- You\'re on other medications\n\n**For accurate diagnosis:**\nYour doctor can:\n- Examine you properly\n- Order necessary tests\n- Provide personalized treatment\n- Monitor your progress\n\n**Remember:** I provide general health information only. Always consult your doctor for diagnosis and personalized treatment plans.';
+      }
+    }
+
+    // Default response
+    return 'Hi there! I\'m here to help with health questions.\n\n**I can explain:**\n- Common symptoms (fever, cough, headache, etc.)\n- How to feel better at home\n- When to see a doctor\n- Medications and treatments\n- Healthy habits\n\n**Try asking:**\n- "What should I do for a sore throat?"\n- "Is my symptom serious?"\n- "How can I sleep better?"\n- "What is paracetamol?"\n\n⚠️ **Important:** I\'m not a doctor. If you\'re very ill or worried, please see a real healthcare provider or call emergency services.';
+  }
+}
+
+class _AIChatScreenState extends State<AIChatScreen> {
+  final TextEditingController _controller = TextEditingController();
+  final List<ChatMessage> _messages = [];
+  final ScrollController _scrollController = ScrollController();
+  bool _isLoading = false;
+  String? _lastTopic;
+
+  @override
+  void initState() {
+    super.initState();
+    // Welcome message
+    _messages.add(ChatMessage(
+      text:
+          'Hello! I\'m your LifeCare+ AI assistant. How can I help you today?',
+      isUser: false,
+    ));
+  }
+
+  void _sendMessage() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty || _isLoading) return;
+
+    setState(() {
+      _messages.add(ChatMessage(text: text, isUser: true));
+      _isLoading = true;
+    });
+
+    _controller.clear();
+    _scrollToBottom();
+
+    // Use local offline chatbot to generate response when no API key is provided.
+    try {
+      var responseText = await LocalChatBot.generateResponse(
+        text,
+        lastTopic: _lastTopic,
+      );
+      
+      // If local bot gives generic answer → use GPT for better response
+      if (responseText.startsWith("Hi there!") ||
+          responseText.contains("I'm here to help")) {
+        responseText = await GPTService.ask(text);
+      }
+      
+      // Track current topic from user input
+      final lowerText = text.toLowerCase();
+      final symptomTopics = [
+        'fever', 'headache', 'migraine', 'dizziness', 'vertigo',
+        'eye pain', 'blurred vision', 'sore throat', 'runny nose', 'cough',
+        'ear pain', 'tooth', 'dental', 'toothache', 'gum bleeding',
+        'chest pain', 'cough up blood', 'shortness of breath', 'heart palpitations',
+        'stomach pain', 'nausea', 'vomiting', 'diarrhea', 'constipation', 'heartburn',
+        'urinary pain', 'urine pain', 'rash', 'itching', 'wound', 'burn',
+        'ankle sprain', 'sprain', 'muscle pain', 'joint pain', 'back pain', 'neck pain',
+        'fatigue', 'cold', 'flu', 'allergies', 'inflammation', 'hair loss', 'hair growth'
+      ];
+      
+      for (final topic in symptomTopics) {
+        if (lowerText.contains(topic)) {
+          _lastTopic = topic;
+          break;
+        }
+      }
+      
+      setState(() {
+        final botMessage = ChatMessage(
+          text: responseText,
+          isUser: false,
+        );
+        _messages.add(botMessage);
+        
+        // Retain context after bot reply
+        if (!botMessage.isUser) {
+          _lastTopic = _lastTopic; // preserve conversation context
+        }
+        
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _messages.add(ChatMessage(
+          text:
+              'I apologize, something went wrong while generating a response. Please try again.',
+          isUser: false,
+        ));
+        _isLoading = false;
+      });
+      print('LocalChatBot Error: $e');
+    }
+
+    _scrollToBottom();
+  }
+
+  void _scrollToBottom() {
+    Future.delayed(const Duration(milliseconds: 100), () {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0F1419),
+      appBar: AppBar(
+        title: const Text('AI Health Assistant'),
+        backgroundColor: const Color(0xFF1A2332),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'New Chat',
+            onPressed: () {
+              setState(() {
+                _messages.clear();
+                _messages.add(ChatMessage(
+                  text:
+                      'Hello! I\'m your LifeCare+ AI assistant. How can I help you today?',
+                  isUser: false,
+                ));
+              });
+            },
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView.builder(
+              controller: _scrollController,
+              padding: const EdgeInsets.all(16),
+              itemCount: _messages.length,
+              itemBuilder: (context, index) {
+                final message = _messages[index];
+                return MessageBubble(message: message);
+              },
+            ),
+          ),
+          if (_isLoading)
+            const Padding(
+              padding: EdgeInsets.all(8.0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      color: Color(0xFF00D9FF),
+                      strokeWidth: 2,
+                    ),
+                  ),
+                  SizedBox(width: 12),
+                  Text(
+                    'AI is thinking...',
+                    style: TextStyle(color: Colors.grey),
+                  ),
+                ],
+              ),
+            ),
+          Container(
+            padding: const EdgeInsets.all(8.0),
+            decoration: const BoxDecoration(
+              color: Color(0xFF1A2332),
+              border: Border(top: BorderSide(color: Colors.grey, width: 0.5)),
+            ),
+            child: SafeArea(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        hintText: 'Ask about your health...',
+                        hintStyle: TextStyle(color: Colors.grey[400]),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide.none,
+                        ),
+                        filled: true,
+                        fillColor: const Color(0xFF0F1419),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                      ),
+                      onSubmitted: (_) => _sendMessage(),
+                      maxLines: null,
+                      textInputAction: TextInputAction.send,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  CircleAvatar(
+                    backgroundColor: const Color(0xFF00D9FF),
+                    child: IconButton(
+                      icon:
+                          const Icon(Icons.send, color: Colors.black, size: 20),
+                      onPressed: _isLoading ? null : _sendMessage,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+}
+
+class ChatMessage {
+  final String text;
+  final bool isUser;
+
+  ChatMessage({
+    required this.text,
+    required this.isUser,
+  });
+}
+
+class MessageBubble extends StatelessWidget {
+  final ChatMessage message;
+
+  const MessageBubble({super.key, required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: message.isUser ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.all(12),
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.of(context).size.width * 0.75,
+        ),
+        decoration: BoxDecoration(
+          color: message.isUser
+              ? const Color(0xFF00D9FF).withOpacity(0.2)
+              : const Color(0xFF1A2332),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: message.isUser
+                ? const Color(0xFF00D9FF)
+                : Colors.grey.withOpacity(0.3),
+          ),
+        ),
+        child: message.isUser
+            ? Text(
+                message.text,
+                style: const TextStyle(color: Colors.white, fontSize: 15),
+              )
+            : MarkdownBody(
+                data: message.text,
+                styleSheet: MarkdownStyleSheet(
+                  p: const TextStyle(color: Colors.white, fontSize: 15),
+                  strong: const TextStyle(
+                    color: Color(0xFF00D9FF),
+                    fontWeight: FontWeight.bold,
+                  ),
+                  code: TextStyle(
+                    backgroundColor: Colors.grey[800],
+                    color: const Color(0xFF00D9FF),
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+}

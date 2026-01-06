@@ -20,7 +20,7 @@ class LifeCarePlus extends StatelessWidget {
       theme: ThemeData(
         brightness: Brightness.dark,
         primarySwatch: Colors.blue,
-        scaffoldBackgroundColor: const Color.fromARGB(255, 252, 252, 252),
+        scaffoldBackgroundColor: const Color(0xFF0F1419),
         fontFamily: 'System',
       ),
       home: const MainScreen(),

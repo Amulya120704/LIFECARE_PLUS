@@ -35,12 +35,12 @@ class DashboardScreen extends StatelessWidget {
                       );
                     },
                     child: Container(
-                      width: 50,
-                      height: 50,
-                      decoration: BoxDecoration(
-                        color: Colors.blue,
-                        borderRadius: BorderRadius.circular(25),
-                      ),
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      color: Colors.blue,
+                      borderRadius: BorderRadius.circular(25),
+                    ),
                       child: const Icon(Icons.person, color: Colors.white, size: 30),
                     ),
                   ),

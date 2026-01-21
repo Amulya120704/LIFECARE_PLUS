@@ -1,0 +1,2 @@
+flutter devices
+flutter run -d 0005534AQ002498
